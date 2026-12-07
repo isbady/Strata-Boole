@@ -565,6 +565,11 @@ private def checkExhaustiveness
 -- (rank 3 to 1), and `toCoreQuant` lowers its `body` with `toCoreExpr` (rank 4 to 3).
 mutual
 
+def structLitToCore : BooleDDM.FieldInit SourceRange → TranslateM (List (String × Core.Expression.Expr))
+  | .field_init _ ⟨_, f⟩ e => do return [(f, ← toCoreExpr e)]
+  | .field_init_list _ ⟨_, f⟩ e r => do return (f, ← toCoreExpr e) :: (← structLitToCore r)
+  termination_by fi => (SizeOf.sizeOf fi, 0)
+
 private def toCoreQuant
     (isForall : Bool)
     (ds : BooleDDM.DeclList SourceRange)
@@ -843,6 +848,28 @@ private def toCoreExpr (e : Boole.Expr) : TranslateM Core.Expression.Expr := do
       | .real_ge _ => Core.realGeOp
       | .real_gt _ => Core.realGtOp
     return mkCoreApp op [← toCoreExpr a, ← toCoreExpr b]
+  | .struct_literal m tp fields => do
+    let .tcons n _ ← toCoreMonoType tp | throwAt m s!"struct literal expects a struct type"
+    let some (_, dt) := (← get).ctorTypes.toList.find? fun (_, dt) => dt.name == n | throwAt m s!"'{n}' is not a datatype"
+    if dt.constrs.length != 1 then
+          throwAt m s!"{n} is not a struct literal, it has {dt.constrs.length} constructors"
+    let some c := dt.constrs[0]? | throwAt m s!"struct literal expects a struct type"
+    let ⟨c_n, c_args, _⟩ := c
+    let inits ← structLitToCore fields
+    if inits.length != c_args.length then throwAt m s!"'{n}' has {c_args.length} fields, got {inits.length}"
+    let args ← c_args.mapM fun (id, _) =>
+      match inits.lookup id.name with
+      | some e => pure e
+      | none => throwAt m s!"missing field '{id.name}' in '{dt.name}' literal"
+    return mkCoreApp (.op booleLoc c_n none) args
+  | .struct_access m sty _ expr ⟨_, field⟩ =>
+    let .tcons n _ ← toCoreMonoType sty | throwAt m s!"struct accessor expects a struct type"
+    let e ← toCoreExpr expr
+    let some (_, dt) := (← get).ctorTypes.toList.find? fun (_, dt) => dt.name == n | throwAt m s!"'{n}' is not a datatype"
+    let some c := dt.constrs[0]? | throwAt m s!"struct literal expects a struct type"
+    let ⟨_, c_args, _⟩ := c
+    let some (fid, _) := c_args.find? (·.1.name == field) | throwAt m s!"{n} has no field {field}"
+    return mkCoreApp (.op booleLoc (mkIdent (Lambda.destructorFuncName dt fid)) none) [e]
   | _ => throw (Message.fromString s!"Unsupported expression: {repr e}")
   termination_by (SizeOf.sizeOf e, 3)
 

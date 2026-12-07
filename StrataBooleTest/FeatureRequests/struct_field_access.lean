@@ -63,3 +63,38 @@ program Boole;
 //   };
 // };
 #end
+
+private def structFieldAccessSeedRewrite : StrataDDM.Program :=
+#strata
+program Boole;
+
+datatype FieldElement51 () { MkFieldElement51(limb0: int, limb1: int, limb2: int, limb3: int, limb4: int)};
+
+function fe_bounded(fe: FieldElement51, bit_limit: int) : bool;
+axiom (∀ fe: FieldElement51, bit_limit: int .
+   fe_bounded(fe, bit_limit) <==>
+    fe->limb0<int> < bit_limit && fe->limb1<int> < bit_limit &&
+     fe->limb2<int> < bit_limit && fe->limb3<int> < bit_limit && fe->limb4<int> < bit_limit);
+
+procedure fe_add_seed(a: FieldElement51, b: FieldElement51) returns (r: FieldElement51)
+spec {
+  requires fe_bounded(a, 2251799813685248);   // 2^51
+  requires fe_bounded(b, 2251799813685248);
+  ensures  r->limb0<int> == a->limb0<int> + b->limb0<int>;
+  ensures  r->limb1<int> == a->limb1<int> + b->limb1<int>;
+  ensures  r->limb2<int> == a->limb2<int> + b->limb2<int>;
+  ensures  r->limb3<int> == a->limb3<int> + b->limb3<int>;
+  ensures  r->limb4<int> == a->limb4<int> + b->limb4<int>;
+}
+{
+  r := <FieldElement51>{
+    limb0: a->limb0<int> + b->limb0<int>,
+    limb1: a->limb1<int> + b->limb1<int>,
+    limb2: a->limb2<int> + b->limb2<int>,
+    limb3: a->limb3<int> + b->limb3<int>,
+    limb4: a->limb4<int> + b->limb4<int>
+  };
+};
+#end
+
+#eval Strata.Boole.verify "cvc5" structFieldAccessSeedRewrite (options := .quiet)

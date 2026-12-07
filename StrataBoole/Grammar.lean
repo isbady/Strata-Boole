@@ -227,6 +227,18 @@ fn pair_isPair (A: Type, B : Type, p : pair A B ) : bool => "isPair(" p ")";
 fn pair_fst (A: Type, B: Type, p: pair A B ) : A => "fst(" p ")";
 fn pair_snd (A: Type, B: Type, p: pair A B ) : B => "snd(" p ")";
 
+// -- Struct Sugar
+category FieldInit;
+op field_init (name : Ident, e : Expr) : FieldInit => name ": " e:0;
+op field_init_list (name : Ident, e : Expr,  rest : FieldInit) : FieldInit => name ": " e:0 ", " rest;
+
+fn struct_literal (T: Type, fields : FieldInit) : T => "<"T">{" fields "}";
+
+fn struct_access (S : Type, R : Type, e : S, f : Ident) : R => e "->" f "<" R ">";
+
+//op struct_access_statement (S : Type, e : S, f : Ident) : Statement => e "->" f;
+
+
 category Pattern;
 op pattern_wild : Pattern => "_";
 op pattern_none : Pattern => "none";
