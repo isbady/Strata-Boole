@@ -87,7 +87,7 @@ spec {
   ensures  r->limb4<int> == a->limb4<int> + b->limb4<int>;
 }
 {
-  r := <FieldElement51>{
+  r := new FieldElement51{
     limb0: a->limb0<int> + b->limb0<int>,
     limb1: a->limb1<int> + b->limb1<int>,
     limb2: a->limb2<int> + b->limb2<int>,

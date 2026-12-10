@@ -227,16 +227,19 @@ fn pair_isPair (A: Type, B : Type, p : pair A B ) : bool => "isPair(" p ")";
 fn pair_fst (A: Type, B: Type, p: pair A B ) : A => "fst(" p ")";
 fn pair_snd (A: Type, B: Type, p: pair A B ) : B => "snd(" p ")";
 
-// -- Struct Sugar
+// -- Struct literal
+// -- Lowers to constructor of T: `T..MkT(name : e, ...)' - requires that T has exactly one constructor
 category FieldInit;
 op field_init (name : Ident, e : Expr) : FieldInit => name ": " e:0;
 op field_init_list (name : Ident, e : Expr,  rest : FieldInit) : FieldInit => name ": " e:0 ", " rest;
+fn struct_literal (T: Type, fields : FieldInit) : T => "new " T "{" fields "}";
 
-fn struct_literal (T: Type, fields : FieldInit) : T => "<"T">{" fields "}";
+// -- Struct field accessors
+// -- Treats every single constructor datatype as a "Struct"
+// -- TODO: check compatability of parametric single constructor datatypes
+fn field_update  (S : Type, s : S, T : Type, e : T, f : Ident) : S => s "->(" f " := " e ")";
+fn field_selector (S : Type, R : Type, s : S, f : Ident) : R => s "->" f "<" R ">";
 
-fn struct_access (S : Type, R : Type, e : S, f : Ident) : R => e "->" f "<" R ">";
-
-//op struct_access_statement (S : Type, e : S, f : Ident) : Statement => e "->" f;
 
 
 category Pattern;

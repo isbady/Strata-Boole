@@ -559,6 +559,13 @@ private def checkExhaustiveness
   unless hasSomeAndNone || hasAllCtors do
     throwAt m s!"Pattern match on {getTypeName ty} was not exhaustive, add _ => ..."
 
+def checkStructType (m : SourceRange) (sty : BooleDDM.BooleType SourceRange) : TranslateM (LConstr Unit × LDatatype Unit) := do
+  let .tcons n _ ← toCoreMonoType sty | throwAt m s!"struct accessor expects a struct type"
+  let some (_, dt) := (← get).ctorTypes.toList.find? fun (_, dt) => dt.name == n | throwAt m s!"'{n}' is not a datatype"
+  if dt.constrs.length != 1 then
+          throwAt m s!"{n} is not a struct literal, it has {dt.constrs.length} constructors"
+  let some c := dt.constrs[0]? | throwAt m s!"struct literal expects a struct type"
+  return (c, dt)
 
 -- Termination: the size of the argument, then a rank. The rank only matters for the two
 -- calls on an argument of the same size: `toCoreExpr e` asks `toCoreQuantExpr? e`
@@ -849,27 +856,36 @@ private def toCoreExpr (e : Boole.Expr) : TranslateM Core.Expression.Expr := do
       | .real_gt _ => Core.realGtOp
     return mkCoreApp op [← toCoreExpr a, ← toCoreExpr b]
   | .struct_literal m tp fields => do
-    let .tcons n _ ← toCoreMonoType tp | throwAt m s!"struct literal expects a struct type"
-    let some (_, dt) := (← get).ctorTypes.toList.find? fun (_, dt) => dt.name == n | throwAt m s!"'{n}' is not a datatype"
-    if dt.constrs.length != 1 then
-          throwAt m s!"{n} is not a struct literal, it has {dt.constrs.length} constructors"
-    let some c := dt.constrs[0]? | throwAt m s!"struct literal expects a struct type"
-    let ⟨c_n, c_args, _⟩ := c
+    let (⟨c_n, c_args, _⟩, dt) ← checkStructType m tp
     let inits ← structLitToCore fields
-    if inits.length != c_args.length then throwAt m s!"'{n}' has {c_args.length} fields, got {inits.length}"
+    if inits.length != c_args.length then
+      throwAt m s!"'{c_n}' has {c_args.length} fields, got {inits.length}"
     let args ← c_args.mapM fun (id, _) =>
       match inits.lookup id.name with
       | some e => pure e
       | none => throwAt m s!"missing field '{id.name}' in '{dt.name}' literal"
     return mkCoreApp (.op booleLoc c_n none) args
-  | .struct_access m sty _ expr ⟨_, field⟩ =>
-    let .tcons n _ ← toCoreMonoType sty | throwAt m s!"struct accessor expects a struct type"
-    let e ← toCoreExpr expr
-    let some (_, dt) := (← get).ctorTypes.toList.find? fun (_, dt) => dt.name == n | throwAt m s!"'{n}' is not a datatype"
-    let some c := dt.constrs[0]? | throwAt m s!"struct literal expects a struct type"
-    let ⟨_, c_args, _⟩ := c
-    let some (fid, _) := c_args.find? (·.1.name == field) | throwAt m s!"{n} has no field {field}"
-    return mkCoreApp (.op booleLoc (mkIdent (Lambda.destructorFuncName dt fid)) none) [e]
+  | .field_selector m sty rty s ⟨_, field⟩ =>
+    let (⟨c_n, c_args, _⟩, dt) ← checkStructType m sty
+    let struct ← toCoreExpr s
+    let some (fid, fTy) := c_args.find? (·.1.name == field)
+      | throwAt m s!"{c_n} has no field {field}"
+    let rty ← toCoreMonoType rty
+    if rty != fTy then throwAt m s!"Field '{field}' expects type {repr fTy}, got {repr rty}"
+    return mkCoreApp (.op booleLoc (mkIdent (Lambda.destructorFuncName dt fid)) none) [struct]
+  | .field_update m sty struct eTy expr ⟨_, field⟩ =>
+    let (⟨c_n, c_args, _⟩, dt) ← checkStructType m sty
+    let struct ← toCoreExpr struct
+    let expr ← toCoreExpr expr
+    let eTy ← toCoreMonoType eTy
+    let some (_, fTy) := c_args.find? (·.1.name == field)
+      | throwAt m s!"{c_n} does not have field {field}"
+    if fTy != eTy then throwAt m s!"Field '{field}' expects type {repr fTy}, got {repr eTy}"
+    let args ← c_args.mapM fun (id, _) =>
+      if id.name == field then
+        pure expr
+      else pure (mkCoreApp (.op booleLoc (mkIdent (Lambda.destructorFuncName dt id)) none) [struct])
+    return mkCoreApp (.op booleLoc c_n none) args
   | _ => throw (Message.fromString s!"Unsupported expression: {repr e}")
   termination_by (SizeOf.sizeOf e, 3)
 
