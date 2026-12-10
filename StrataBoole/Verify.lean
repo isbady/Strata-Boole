@@ -865,22 +865,16 @@ private def toCoreExpr (e : Boole.Expr) : TranslateM Core.Expression.Expr := do
       | some e => pure e
       | none => throwAt m s!"missing field '{id.name}' in '{dt.name}' literal"
     return mkCoreApp (.op booleLoc c_n none) args
-  | .field_selector m sty rty s ⟨_, field⟩ =>
+  | .field_selector m sty _ s ⟨_, field⟩ =>
     let (⟨c_n, c_args, _⟩, dt) ← checkStructType m sty
     let struct ← toCoreExpr s
-    let some (fid, fTy) := c_args.find? (·.1.name == field)
+    let some (fid, _) := c_args.find? (·.1.name == field)
       | throwAt m s!"{c_n} has no field {field}"
-    let rty ← toCoreMonoType rty
-    if rty != fTy then throwAt m s!"Field '{field}' expects type {repr fTy}, got {repr rty}"
     return mkCoreApp (.op booleLoc (mkIdent (Lambda.destructorFuncName dt fid)) none) [struct]
-  | .field_update m sty struct eTy expr ⟨_, field⟩ =>
+  | .field_update m sty struct _ expr ⟨_, field⟩ =>
     let (⟨c_n, c_args, _⟩, dt) ← checkStructType m sty
     let struct ← toCoreExpr struct
     let expr ← toCoreExpr expr
-    let eTy ← toCoreMonoType eTy
-    let some (_, fTy) := c_args.find? (·.1.name == field)
-      | throwAt m s!"{c_n} does not have field {field}"
-    if fTy != eTy then throwAt m s!"Field '{field}' expects type {repr fTy}, got {repr eTy}"
     let args ← c_args.mapM fun (id, _) =>
       if id.name == field then
         pure expr
@@ -1233,16 +1227,19 @@ private def structFieldsToList (fields : BooleDDM.StructFields SourceRange)
 
 private def toCoreStructDecl
     (dtypeName : String)
+    (typeParams? : Option (BooleDDM.Bindings SourceRange))
     (fields : BooleDDM.StructFields SourceRange) : TranslateM (Lambda.LDatatype Unit) := do
+  let typeParams := match typeParams? with
+    | none => []
+    | some bs => (bindingsToList bs).map bindingName
   let args ← (structFieldsToList fields).mapM fun field =>
     match field with
     | .struct_field _ ⟨_, fieldName⟩ ty =>
       return (mkIdent fieldName, ← toCoreMonoType ty)
-
   let cname := s!"Mk{dtypeName}"
   return {
     name := dtypeName
-    typeArgs := []
+    typeArgs := typeParams
     constrs := [{
       name := mkIdent cname
       args := args
@@ -1504,10 +1501,10 @@ private def toCoreDecls (cmd : BooleDDM.Command SourceRange) : TranslateM (List 
   | .command_datatypes _ _ ⟨_, decls⟩ =>
     let datatypes ← decls.toList.mapM toCoreDatatypeDecl
     return [.type (.data datatypes) .empty]
-  | .command_struct _ ⟨_, n⟩ fields =>
+  | .command_struct _ ⟨_, n⟩ ⟨_, params?⟩ fields =>
     -- lowers struct declaration with `struct Name {field : type, ...}` to Core Datatype `datatype Name () {mkName(field : type, ...)}`
     -- tester and selector functions created but not registered
-    let dt ← toCoreStructDecl n fields
+    let dt ← toCoreStructDecl n params? fields
     return [.type (.data [dt]) .empty]
 
 /-- Render a `Boole.Program` to a format object using the provided `GlobalContext` and
@@ -1548,8 +1545,8 @@ def toCoreProgram (p : Boole.Program) (gctx : GlobalContext := {}) (fileName : S
         match (toCoreDatatypeDecl d).run' { gctx := gctx } with
         | .ok dt => dt.constrs.foldl (init := acc) fun acc c => acc.insert c.name.name dt
         | .error _ => acc
-      | .command_struct _ ⟨_, n⟩ fields =>
-        let dt ← (toCoreStructDecl n fields).run' { gctx := gctx }
+      | .command_struct _ ⟨_, n⟩ ⟨_, params?⟩ fields =>
+        let dt ← (toCoreStructDecl n params? fields).run' { gctx := gctx }
         ctorTypes := ctorTypes.insert s!"Mk{n}" dt
       | _ => pure ()
     let init : TranslateState := {

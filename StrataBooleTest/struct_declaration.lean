@@ -10,14 +10,15 @@ private def structSeed : StrataDDM.Program :=
 #strata
 program Boole;
 
-// --struct declaration lowers to `datatype Point () {MKPoint(x : int, y : int)}`
+// -- struct declaration `struct Point {x : int, y : int}` lowers to `datatype Point {MkPoint(x : int, y : int)}`
 // -- (with creation but not registration of `Point..isMkPoint(p)` and `Point..x(p)`, `Point..y(p)`)
-struct Point { x: int, y: int };
 
-procedure struct_declaration_seed () returns (r: Point)
+struct Point (T : Type) { x : T, y : T }; // -- lowers to parametrized `datatype Point (T : Type) {MkPoint(x : T, y : T)}`
+
+procedure struct_declaration_seed () returns (r: Point int)
 {
   // -- struct literal lowers to `MkPoint(2, 3)`
-  r := new Point{x: 2, y: 3};
+  r := new Point(int) {x: 2, y: 3};
 
   assert r matches MkPoint(x: int, y: int) && x == 2 && y == 3;
 
@@ -33,19 +34,19 @@ procedure struct_declaration_seed () returns (r: Point)
 
 /--
 info:
-Obligation: assert_0_545
+Obligation: assert_0_678
 Property: assert
 Result: ✅ pass
 
-Obligation: assert_1_657
+Obligation: assert_1_790
 Property: assert
 Result: ✅ pass
 
-Obligation: assert_2_682
+Obligation: assert_2_815
 Property: assert
 Result: ✅ pass
 
-Obligation: assert_3_784
+Obligation: assert_3_917
 Property: assert
 Result: ✅ pass
 -/

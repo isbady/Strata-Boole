@@ -237,9 +237,9 @@ op struct_fields_atom (field : StructField) : StructFields => field;
 op struct_fields_push (fields : StructFields, field : StructField) : StructFields =>
   fields ", " field;
 
-@[declareType(name, none)]
-op command_struct (name : Ident, fields : StructFields) : Command =>
-  "struct " name " { " fields " }" ";";
+@[declareType(name, some typeParams)]
+op command_struct (name : Ident, typeParams : Option Bindings, @[scopeTVar(typeParams)] fields : StructFields) : Command =>
+  "struct " name typeParams " { " fields " }" ";";
 
 // -- Struct literal
 // -- Lowers to constructor of T: `T..MkT(name : e, ...)' - requires that T has exactly one constructor
