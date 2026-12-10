@@ -1224,6 +1224,32 @@ private def toCoreDatatypeDecl (decl : BooleDDM.DatatypeDecl SourceRange) : Tran
     withTypeBVars typeParams do
       toCoreDatatype m dtypeName typeParams ctors
 
+private def structFieldsToList (fields : BooleDDM.StructFields SourceRange)
+    (acc : List (BooleDDM.StructField SourceRange) := []) :
+    List (BooleDDM.StructField SourceRange) :=
+  match fields with
+  | .struct_fields_atom _ field => field :: acc
+  | .struct_fields_push _ rest field => structFieldsToList rest (field :: acc)
+
+private def toCoreStructDecl
+    (dtypeName : String)
+    (fields : BooleDDM.StructFields SourceRange) : TranslateM (Lambda.LDatatype Unit) := do
+  let args ← (structFieldsToList fields).mapM fun field =>
+    match field with
+    | .struct_field _ ⟨_, fieldName⟩ ty =>
+      return (mkIdent fieldName, ← toCoreMonoType ty)
+
+  let cname := s!"Mk{dtypeName}"
+  return {
+    name := dtypeName
+    typeArgs := []
+    constrs := [{
+      name := mkIdent cname
+      args := args
+      testerName := s!"{dtypeName}..is{cname}"
+    }]
+    constrs_ne := by simp }
+
 private def toCoreSpecElts (_m : SourceRange) (pname : String) (elts : Array (BooleDDM.SpecElt SourceRange)) : TranslateM Core.Procedure.Spec := do
   let mut reqs : List (Core.CoreLabel × Core.Procedure.Check) := []
   let mut enss : List (Core.CoreLabel × Core.Procedure.Check) := []
@@ -1478,6 +1504,11 @@ private def toCoreDecls (cmd : BooleDDM.Command SourceRange) : TranslateM (List 
   | .command_datatypes _ _ ⟨_, decls⟩ =>
     let datatypes ← decls.toList.mapM toCoreDatatypeDecl
     return [.type (.data datatypes) .empty]
+  | .command_struct _ ⟨_, n⟩ fields =>
+    -- lowers struct declaration with `struct Name {field : type, ...}` to Core Datatype `datatype Name () {mkName(field : type, ...)}`
+    -- tester and selector functions created but not registered
+    let dt ← toCoreStructDecl n fields
+    return [.type (.data [dt]) .empty]
 
 /-- Render a `Boole.Program` to a format object using the provided `GlobalContext` and
 `DialectMap`. These should come from the originating `Strata.Program` (i.e. `env.globalContext`
@@ -1517,6 +1548,9 @@ def toCoreProgram (p : Boole.Program) (gctx : GlobalContext := {}) (fileName : S
         match (toCoreDatatypeDecl d).run' { gctx := gctx } with
         | .ok dt => dt.constrs.foldl (init := acc) fun acc c => acc.insert c.name.name dt
         | .error _ => acc
+      | .command_struct _ ⟨_, n⟩ fields =>
+        let dt ← (toCoreStructDecl n fields).run' { gctx := gctx }
+        ctorTypes := ctorTypes.insert s!"Mk{n}" dt
       | _ => pure ()
     let init : TranslateState := {
       fileName := fileName

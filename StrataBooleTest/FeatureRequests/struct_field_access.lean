@@ -68,7 +68,7 @@ private def structFieldAccessSeedRewrite : StrataDDM.Program :=
 #strata
 program Boole;
 
-datatype FieldElement51 () { MkFieldElement51(limb0: int, limb1: int, limb2: int, limb3: int, limb4: int)};
+struct FieldElement51 {limb0: int, limb1: int, limb2: int, limb3: int, limb4: int};
 
 function fe_bounded(fe: FieldElement51, bit_limit: int) : bool;
 axiom (∀ fe: FieldElement51, bit_limit: int .

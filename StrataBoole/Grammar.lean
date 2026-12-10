@@ -212,7 +212,6 @@ fn seq_drop_first (A : Type, s : Sequence A) : Sequence A =>
 fn seq_subrange (A : Type, s : Sequence A, lo : int, hi : int) : Sequence A =>
   "Sequence.subrange" "(" s ", " lo ", " hi ")";
 
-// -- Option + Pair
 // -- Option
 fn option_some   (T: Type, elem: T)   : option T => "some(" elem ")";
 fn option_none   (T: Type)            : option T => "none<" T ">";
@@ -226,6 +225,21 @@ fn pair_mk  (A: Type, B: Type, a: A, b: B)   : pair A B => "(" a ", " b ")";
 fn pair_isPair (A: Type, B : Type, p : pair A B ) : bool => "isPair(" p ")";
 fn pair_fst (A: Type, B: Type, p: pair A B ) : A => "fst(" p ")";
 fn pair_snd (A: Type, B: Type, p: pair A B ) : B => "snd(" p ")";
+
+// -- Struct
+// -- Lowers a struct `Name` to a datatype with one generated constructor `MkName`
+// -- per field accessor functions and per constructor tester generated but not registered
+category StructField;
+op struct_field (name : Ident, ty : Type) : StructField => name ": " ty;
+
+category StructFields;
+op struct_fields_atom (field : StructField) : StructFields => field;
+op struct_fields_push (fields : StructFields, field : StructField) : StructFields =>
+  fields ", " field;
+
+@[declareType(name, none)]
+op command_struct (name : Ident, fields : StructFields) : Command =>
+  "struct " name " { " fields " }" ";";
 
 // -- Struct literal
 // -- Lowers to constructor of T: `T..MkT(name : e, ...)' - requires that T has exactly one constructor
