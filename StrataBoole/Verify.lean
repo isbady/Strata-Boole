@@ -793,10 +793,10 @@ private def toCoreExpr (e : Boole.Expr) : TranslateM Core.Expression.Expr := do
   | .nat_le  _ a b => return mkCoreApp (.op booleLoc (mkIdent "nat.le")  none) [← toCoreExpr a, ← toCoreExpr b]
   | .nat_gt  _ a b => return mkCoreApp (.op booleLoc (mkIdent "nat.gt")  none) [← toCoreExpr a, ← toCoreExpr b]
   | .nat_ge  _ a b => return mkCoreApp (.op booleLoc (mkIdent "nat.ge")  none) [← toCoreExpr a, ← toCoreExpr b]
-  | .pair_mk _ _ _ a b   => return mkCoreApp (.op booleLoc (mkIdent "MkPair") none) [← toCoreExpr a, ← toCoreExpr b]
+  | .pair_mk _ _ _ a b   => return mkCoreApp (.op booleLoc (mkIdent "Mkpair") none) [← toCoreExpr a, ← toCoreExpr b]
   | .pair_fst _ _ _ t    => return mkCoreApp (.op booleLoc (mkIdent "pair..fst") none) [← toCoreExpr t]
   | .pair_snd _ _ _ t    => return mkCoreApp (.op booleLoc (mkIdent "pair..snd") none) [← toCoreExpr t]
-  | .pair_isPair _ _ _ p => return mkCoreApp (.op booleLoc (mkIdent "pair..isMkPair") none) [← toCoreExpr p]
+  | .pair_isPair _ _ _ p => return mkCoreApp (.op booleLoc (mkIdent "pair..isMkpair") none) [← toCoreExpr p]
   | .option_some _ _ e   => return mkCoreApp (.op booleLoc (mkIdent "some") none) [← toCoreExpr e]
   | .option_none _ t     => return mkCoreApp (.op booleLoc (mkIdent "none") (some (.tcons "option" [← toCoreMonoType t]))) []
   | .option_isSome _ _ o => return mkCoreApp (.op booleLoc (mkIdent "option..isSome") none) [← toCoreExpr o]
@@ -1788,14 +1788,14 @@ private def pairCorePreamble : List Core.Decl :=
   let decl : LDatatype Unit :=
     { name := "pair",
       typeArgs := ["a", "b"],
-      constrs := [{ name := ⟨"MkPair", ()⟩,
+      constrs := [{ name := ⟨"Mkpair", ()⟩,
                     args := [(⟨"fst", ()⟩, a), (⟨"snd", ()⟩, b)],
-                    testerName := "pair..isMkPair" }],
+                    testerName := "pair..isMkpair" }],
       constrs_ne := by simp }
   [.type (.data [decl]) .empty]
 
 private def pairOpNames : List String :=
-  [ "MkPair", "pair..isMkPair", "pair..fst", "pair..snd"]
+  [ "Mkpair", "pair..isMkpair", "pair..fst", "pair..snd"]
 
 
 

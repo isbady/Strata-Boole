@@ -269,3 +269,64 @@ procedure unknown_field_update(p : Point) returns (r : Point)
 #guard match lower unknownStructFieldUpdate with
   | .error message => (message.splitOn "Point has no field missing").length > 1
   | .ok _ => false
+
+
+/-!
+# Constructor Name Collision with Built in Types
+Regression test for false injection of built in type instead of shadowing built in type names.
+Shadowing the built in type `pair` now works and a `Pair` structs constructor `MkPair` no longer
+collides with the built in `pair` constructor name so both can coexist.
+-/
+
+private def shadowPairType : StrataDDM.Program :=
+#strata program Boole;
+
+struct pair { a : int, b : int };
+procedure p() returns (r : pair) {
+  r := new pair {1, 2};
+};
+
+#end
+/--info:-/
+#guard_msgs in
+#eval Strata.Boole.verify "cvc5" shadowPairType (options := .quiet)
+
+
+private def pairTypeDef : StrataDDM.Program :=
+#strata program Boole;
+
+struct Pair { a : int, b : int };
+procedure p() returns (r : Pair) {
+  r := new Pair {1, 2};
+};
+
+#end
+/--info:-/
+#guard_msgs in
+#eval Strata.Boole.verify "cvc5" pairTypeDef (options := .quiet)
+
+
+private def coexistingPairpair : StrataDDM.Program :=
+#strata program Boole;
+
+struct Pair (A : Type, B: Type) {a: A, b : B};
+
+procedure p() returns () {
+  var p_new : Pair int int := new Pair int int {1, 2};
+  var p_builtin : pair int int := (1, 2);
+  assert p_new->a:int == fst(p_builtin);
+  assert p_new->b:int == snd(p_builtin);
+};
+
+#end
+/--info:
+Obligation: assert_0_7526
+Property: assert
+Result: ✅ pass
+
+Obligation: assert_1_7567
+Property: assert
+Result: ✅ pass
+-/
+#guard_msgs in
+#eval Strata.Boole.verify "cvc5" coexistingPairpair (options := .quiet)
