@@ -578,10 +578,47 @@ def checkStructType (m : SourceRange) (sty : BooleDDM.BooleType SourceRange) : T
 -- (rank 3 to 1), and `toCoreQuant` lowers its `body` with `toCoreExpr` (rank 4 to 3).
 mutual
 
-def structLitToCore : BooleDDM.FieldInit SourceRange → TranslateM (List (String × Core.Expression.Expr))
+private def structLitToCore : BooleDDM.FieldInit SourceRange → TranslateM (List (String × Core.Expression.Expr))
   | .field_init _ ⟨_, f⟩ e => do return [(f, ← toCoreExpr e)]
   | .field_init_list _ ⟨_, f⟩ e r => do return (f, ← toCoreExpr e) :: (← structLitToCore r)
   termination_by fi => (SizeOf.sizeOf fi, 0)
+
+private def addFieldUpdate
+  (m : SourceRange)
+  (sty : Boole.Type)
+  (field : String)
+  (value : Core.Expression.Expr)
+  (chain : (Core.Expression.Expr ×
+            Std.HashMap String (Lambda.LMonoTy × Core.Expression.Expr) ×
+            List (Lambda.LMonoTy × Core.Expression.Expr))) :
+ TranslateM (Core.Expression.Expr ×
+              Std.HashMap String (Lambda.LMonoTy × Core.Expression.Expr) ×
+              List (Lambda.LMonoTy × Core.Expression.Expr)) := do
+  let (⟨_, c_args, _⟩, dt) ← checkStructType m sty
+  let some (_, fieldType) := c_args.find? (·.1.name == field)
+    | throwAt m s!"{dt.name} has no field {field}"
+  let coreTy ← toCoreMonoType sty
+  let .tcons _ tyArgs := coreTy
+    | throwAt m "struct update expects a struct type"
+  let sub := dt.typeArgs.zip tyArgs
+  let (base, values, overwritten) := chain
+  let overwritten := match values[field]? with
+    | some oldValue => oldValue :: overwritten
+    | none => overwritten
+  return (base, values.insert field (substTy sub fieldType, value), overwritten)
+
+private def lowerFieldUpdateChain (e : Boole.Expr) :
+    TranslateM (Core.Expression.Expr ×
+      Std.HashMap String (Lambda.LMonoTy × Core.Expression.Expr) ×
+      List (Lambda.LMonoTy × Core.Expression.Expr)) := do
+  match e with
+  | .field_update m sty base _ value ⟨_, field⟩ => do
+      let initChain ← lowerFieldUpdateChain base
+      let coreVal ← toCoreExpr value
+      addFieldUpdate m sty field coreVal initChain
+  | base => return (← toCoreExpr base, {}, [])
+  termination_by (SizeOf.sizeOf e, 4)
+
 
 private def toCoreQuant
     (isForall : Bool)
@@ -891,15 +928,22 @@ private def toCoreExpr (e : Boole.Expr) : TranslateM Core.Expression.Expr := do
     return mkCoreApp (.op booleLoc (mkIdent (Lambda.destructorFuncName dt fid)) none) [struct]
   | .field_update m sty struct _ expr ⟨_, field⟩ =>
     let (⟨c_n, c_args, _⟩, dt) ← checkStructType m sty
-    unless c_args.any (·.1.name == field) do
-      throwAt m s!"{dt.name} has no field {field}"
-    let struct ← toCoreExpr struct
+    let init_chain ← lowerFieldUpdateChain struct
     let expr ← toCoreExpr expr
-    let args ← c_args.mapM fun (id, _) =>
-      if id.name == field then
-        pure expr
-      else pure (mkCoreApp (.op booleLoc (mkIdent (Lambda.destructorFuncName dt id)) none) [struct])
-    return mkCoreApp (.op booleLoc c_n none) args
+    -- overwritten values kept for their obligations
+    let (base, values, overwritten) ← addFieldUpdate m sty field expr init_chain
+    let coreSty ← toCoreMonoType sty
+
+    let args := c_args.map fun (id, _) =>
+      match values[id.name]? with
+      | some (_, value) => (Lambda.LExpr.liftBVars 1 value)
+      | none => (mkCoreApp (.op booleLoc (mkIdent (Lambda.destructorFuncName dt id)) none)
+          [.bvar booleLoc 0])
+    let initBody := mkCoreApp (.op booleLoc c_n none) args
+    let body := overwritten.foldl (init := initBody) fun acc (valueTy, value) =>
+      .app booleLoc (.abs booleLoc "" (some valueTy) (Lambda.LExpr.liftBVars 1 acc)) (Lambda.LExpr.liftBVars 1 value)
+
+    return .app booleLoc (.abs booleLoc "" (some coreSty) body) base
   | _ => throw (Message.fromString s!"Unsupported expression: {repr e}")
   termination_by (SizeOf.sizeOf e, 3)
 
